@@ -1,0 +1,72 @@
+#!/usr/bin/env python
+
+
+from pathlib import Path
+import os
+import subprocess
+
+root=Path.cwd()
+ignored_files={"agr","context.md",".env",".git",".venv","__pycache__",".codespaces"}
+ignored_paths=set()
+
+def check_for_git():
+    if ".git" not in os.listdir(root):
+        print("Make Sure you are in a git repo")
+        exit(0)
+
+def set_all_git_files(repo_path: Path):
+    """
+    Runs `git ls-files --others --ignored --exclude-standard --cached`
+    in the given repo and returns a set of file paths (relative to repo root).
+    """
+    global ignored_paths
+    cmd = ["git", "ls-files", "--others", "--ignored", "--exclude-standard", "--cached"]
+    result = subprocess.run(cmd, capture_output=True, text=True, check=True)
+    files = result.stdout.strip().splitlines()
+    ignored_paths= set(files)
+
+
+def read_file(path:Path,title:str):
+
+    with open(str(path.absolute()),"r+") as file:
+        content=file.read()
+    return f"--- \n ## **path**: {title} \n ```{content} \n\n ```"
+
+def read_dir(path:Path):
+    state=""
+    for i in os.listdir(path):
+        title=str((path/i).absolute()).replace(str(root),"")[1:]
+        if i in ignored_files or i.startswith(".") or (str(title) in ignored_paths):
+             state+= f"\n\n **hidden : {title}** "
+             continue
+        if os.path.isdir(path/i):
+            state+= "\n\n" + read_dir(path/Path(i))
+        elif os.path.isfile(path/i):
+            state+= "\n\n" + read_file(path/Path(i),title)
+            
+    return state
+
+def save(content:str):
+    with open(Path.cwd()/"context.md","w+") as con:
+        con.write(content)
+
+def clean():
+    fil=Path("./context.md")
+    try:
+        fil.unlink()
+    except Exception as e:
+        return
+    
+def main():
+    check_for_git()
+    try:
+        set_all_git_files(Path(root))
+    except subprocess.CalledProcessError: 
+        print("Make sure you are in a git repo")
+        return
+    clean()
+    content=read_dir(Path(root))
+    save(content)
+    print(content)
+
+main()
